@@ -1,0 +1,746 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Web-Roblox Clone - Şehir, Araçlar, AI ve Multiplayer</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        body { margin: 0; overflow: hidden; font-family: 'Segoe UI', Tahoma, sans-serif; background: #87ceeb; }/* Server Menüsü ve Mobil Kontroller */
+#server-menu {
+    position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+    background: rgba(0,0,0,0.85); display: flex; flex-direction: column;
+    align-items: center; justify-content: center; z-index: 1000;
+}
+.server-btn {
+    width: 250px; padding: 15px; margin: 10px; border: none; border-radius: 10px;
+    font-size: 18px; font-weight: bold; color: white; cursor: pointer; transition: 0.3s;
+}
+#mobile-controls {
+    position: absolute; bottom: 20px; left: 20px; display: none;
+    flex-direction: column; align-items: center; gap: 5px; z-index: 50;
+}
+.touch-btn {
+    width: 60px; height: 60px; background: rgba(255,255,255,0.2);
+    border: 2px solid white; border-radius: 10px; display: flex;
+    align-items: center; justify-content: center; color: white; font-weight: bold;
+}
+#jump-btn {
+    position: absolute; bottom: 40px; right: 40px; width: 80px; height: 80px;
+    background: rgba(255,255,255,0.2); border: 2px solid white; border-radius: 50%;
+    display: none; align-items: center; justify-content: center; color: white; z-index: 50;
+}
+        #ui { position: absolute; top: 10px; left: 10px; color: white; background: rgba(0, 0, 0, 0.6); padding: 15px; border-radius: 10px; pointer-events: none; user-select: none; z-index: 10; font-size: 14px; }
+        #bot-panel { position: absolute; top: 10px; right: 10px; background: rgba(0, 0, 0, 0.7); padding: 10px; border-radius: 10px; display: flex; flex-direction: column; gap: 8px; z-index: 10; }
+        #inventory-panel { position: absolute; bottom: 20px; right: 20px; display: flex; gap: 10px; z-index: 10; }
+        .inv-slot { width: 50px; height: 50px; background: rgba(0,0,0,0.5); border: 2px solid #555; border-radius: 8px; display: flex; align-items: center; justify-content: center; color: white; font-weight: bold; font-size: 20px; }
+        .inv-slot.active { border-color: #ffd700; background: rgba(255, 215, 0, 0.3); }
+        .btn { background: #4CAF50; color: white; border: none; padding: 8px; border-radius: 5px; cursor: pointer; font-weight: bold; font-size: 12px; }
+        .btn:hover { background: #45a049; }
+        .btn-enemy { background: #f44336; } .btn-enemy:hover { background: #da190b; }
+        .btn-sage { background: #2196F3; } .btn-sage:hover { background: #0b7dda; }
+        .btn-fs { background: #ff9800; }
+        #chat-container { position: absolute; bottom: 10px; left: 10px; width: 320px; background: rgba(0, 0, 0, 0.6); border-radius: 10px; padding: 10px; z-index: 10; }
+        #chat-history { height: 160px; overflow-y: auto; color: white; font-size: 13px; margin-bottom: 10px; display: flex; flex-direction: column; gap: 4px; }
+        #chat-input { width: calc(100% - 10px); padding: 6px; border-radius: 5px; border: none; background: rgba(255,255,255,0.9); }
+        canvas { display: block; }
+        #crosshair { position: absolute; top: 50%; left: 50%; width: 6px; height: 6px; background: rgba(255, 255, 255, 0.8); border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none; z-index: 10; }
+        #lock-warning { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); color: white; background: rgba(0,0,0,0.8); padding: 20px; border-radius: 10px; text-align: center; display: none; z-index: 20; }
+    </style>
+</head>
+<body>
+<div id="server-menu">
+        <h1 style="color: white; font-family: sans-serif;">SERVER SEÇ</h1>
+        <button class="server-btn" style="background: #4CAF50;" onclick="joinServer('Server-1')">Server 1 (Şehir)</button>
+        <button class="server-btn" style="background: #2196F3;" onclick="joinServer('Server-2')">Server 2 (Savaş)</button>
+        <button class="server-btn" style="background: #FF9800;" onclick="joinServer('Server-3')">Server 3 (Eğlence)</button>
+    </div>
+
+    <div id="mobile-controls">
+        <div class="touch-btn" id="up-btn">↑</div>
+        <div style="display:flex; gap:10px;">
+            <div class="touch-btn" id="left-btn">←</div>
+            <div class="touch-btn" id="right-btn">→</div>
+        </div>
+        <div class="touch-btn" id="down-btn">↓</div>
+    </div>
+    <div id="jump-btn">Zıpla</div>
+<div id="ui">
+    <h2 style="margin:0 0 5px 0">Roblox v0.4</h2>
+    <p style="margin:2px">Hareket: <b>WASD</b> | Koşma: <b>Shift</b></p>
+    <p style="margin:2px">Araç Bin/İn: <b>F</b></p>
+    <p style="margin:2px">Saldırı: <b>Sol Tık</b> | Silah: <b>1, 2</b></p>
+    <p style="margin:2px">Menü/Sohbet: <b>ESC</b></p>
+    <p id="mp-status" style="margin:2px; color:#ffeb3b">Bağlanıyor...</p>
+</div>
+
+<div id="bot-panel">
+    <button class="btn" id="btn-spawn-neutral">🤖 Nötr Bot Ekle</button>
+    <button class="btn btn-sage" id="btn-spawn-sage">🧙‍♂️ Bilge Bot Ekle</button>
+    <button class="btn btn-enemy" id="btn-spawn-enemy">👹 Düşman Ekle</button>
+    <button class="btn btn-fs" id="btn-fullscreen">🔲 Tam Ekran</button>
+</div>
+
+<div id="inventory-panel">
+    <div class="inv-slot active" id="slot-1">🗡️<br><small>1</small></div>
+    <div class="inv-slot" id="slot-2">🚀<br><small>2</small></div>
+</div>
+
+<div id="chat-container">
+    <div id="chat-history"></div>
+    <input type="text" id="chat-input" placeholder="Yakındaki botla veya chattle konuş (Enter)">
+</div>
+
+<div id="crosshair"></div>
+<div id="lock-warning"><h3>Oyuna Dönmek İçin Tıklayın</h3></div>
+
+<script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, onAuthStateChanged, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // --- GEMINI AI KURULUMU ---
+    const apiKey = "AIzaSyCjOZzuXVGFpWMcOWHZ9890FgH8L23Ontc"; 
+    async function askGemini(botName, botType, userMessage) {
+        addChat(botName, "Düşünüyor...", "gray");
+        const sysPrompt = botType === 'sage' 
+            ? "Sen Roblox dünyasında çok yaşlı ve bilge bir karaktersin. Kullanıcının dediklerine gizemli, felsefi ve kısa yanıtlar ver. En fazla 2 cümle." 
+            : "Sen Roblox oyununda komik, eğlenceli ve saf bir nötr botsun. Olaylara şaşkın tepkiler ver, çok konuşma. En fazla 2 cümle.";
+        
+        try {
+            const res = await fetch(`const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    contents: [{ parts: [{ text: userMessage }] }],
+                    systemInstruction: { parts: [{ text: sysPrompt }] }
+                })
+            });
+            const data = await res.json();
+            const reply = data.candidates?.[0]?.content?.parts?.[0]?.text || "sus lan.";
+            
+            // "Düşünüyor..." mesajını kaldır ve gerçeğini yaz
+            const history = document.getElementById('chat-history');
+            history.removeChild(history.lastChild);
+            addChat(botName, reply, botType === 'sage' ? '#2196F3' : 'cyan');
+        } catch (err) {
+            const history = document.getElementById('chat-history');
+            history.removeChild(history.lastChild);
+            addChat(botName, "(Bağlantı hatası: Sustum)", "red");
+        }
+    }
+
+    // --- THREE.JS DEĞİŞKENLERİ ---
+    let scene, camera, renderer, player;
+    let keys = {};
+    let velocity = new THREE.Vector3();
+    let canJump = true;
+    let pitch = 0, yaw = 0;
+    const mouseSensitivity = 0.002;
+
+    // Sistem Değişkenleri
+    let walkCycle = 0;
+    let bots = [];
+    let otherPlayers = {};
+    let buildings = [];
+    let cars = [];
+    let projectiles = [];
+    let activeWeapon = 1; // 1: Kılıç, 2: Roket
+    let isAttacking = false;
+    let attackTimer = 0;
+    let questState = 0;
+    
+    // Araç Sistemi
+    let inCar = false;
+    let currentCar = null;
+
+    // Firebase
+    let db, auth, currentUserId;
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'roblox-clone-multi';
+
+    init();
+
+    async function init() {
+        // --- THREE.JS KURULUMU ---
+        scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x87ceeb);
+        scene.fog = new THREE.Fog(0x87ceeb, 30, 150);
+
+        camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        
+        renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        document.body.appendChild(renderer.domElement);
+
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+        scene.add(ambientLight);
+        const sunLight = new THREE.DirectionalLight(0xffffff, 0.8);
+        sunLight.position.set(50, 100, 50);
+        sunLight.castShadow = true;
+        scene.add(sunLight);
+
+        // Zemin
+        const floorGeo = new THREE.PlaneGeometry(400, 400);
+        const floorMat = new THREE.MeshPhongMaterial({ color: 0x34a853 });
+        const floor = new THREE.Mesh(floorGeo, floorMat);
+        floor.rotation.x = -Math.PI / 2;
+        floor.receiveShadow = true;
+        scene.add(floor);
+
+        // Oyuncu Oluşturma (Yere girme sorunu: Base Y = 0.5 yapıldı)
+        player = createCharacter(0x0055ff, 0xffd700, 0x333333, true);
+        player.group.position.y = 0.5; 
+        scene.add(player.group);
+
+        generateCity();
+        setupEventListeners();
+        initFirebase();
+
+        addChat("Sistem", "Çok oyunculu şehre hoş geldin! Sohbet etmek için ESC'ye bas.", "#ffff00");
+        animate();
+    }
+
+    // --- FİREBASE (MULTIPLAYER) ---
+    async function initFirebase() {
+        try {
+            const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {
+                // Placeholder if no config injected, multiplayer won't work but game won't crash
+            };
+            if(!Object.keys(firebaseConfig).length) {
+                document.getElementById('mp-status').innerText = "Bağlantı Yok (Sadece Tek Oyunculu)";
+                return;
+            }
+            
+            const app = initializeApp(firebaseConfig);
+            auth = getAuth(app);
+            db = getFirestore(app);
+
+            if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                await signInWithCustomToken(auth, __initial_auth_token);
+            } else {
+                await signInAnonymously(auth);
+            }
+
+            onAuthStateChanged(auth, (user) => {
+                if (user) {
+                    currentUserId = user.uid;
+                    document.getElementById('mp-status').innerText = "Durum: Çok Oyunculu Aktif";
+                    startMultiplayerSync();
+                }
+            });
+        } catch (e) {
+            console.log("Firebase init hatası:", e);
+            document.getElementById('mp-status').innerText = "Bağlantı Hatası";
+        }
+    }
+
+    function startMultiplayerSync() {
+        if (!currentUserId || !db) return;
+
+        // Diğer oyuncuları dinle
+        const playersRef = collection(db, 'artifacts', appId, 'public', 'data', 'players');
+        onSnapshot(playersRef, (snapshot) => {
+            snapshot.docChanges().forEach((change) => {
+                const data = change.doc.data();
+                const id = change.doc.id;
+                if (id === currentUserId) return; // Kendimizi atla
+
+                if (change.type === 'added') {
+                    const newPlayer = createCharacter(0xff5500, 0xffd700, 0x333333, false);
+                    scene.add(newPlayer.group);
+                    otherPlayers[id] = { rig: newPlayer, targetPos: new THREE.Vector3(), targetRot: 0 };
+                }
+                if (change.type === 'modified' && otherPlayers[id]) {
+                    otherPlayers[id].targetPos.set(data.x, data.y, data.z);
+                    otherPlayers[id].targetRot = data.rot;
+                    // Basit yürüme animasyonu taklidi
+                    otherPlayers[id].rig.leftArm.rotation.x = Math.sin(Date.now()*0.01)*0.5;
+                    otherPlayers[id].rig.rightArm.rotation.x = -Math.sin(Date.now()*0.01)*0.5;
+                }
+                if (change.type === 'removed' && otherPlayers[id]) {
+                    scene.remove(otherPlayers[id].rig.group);
+                    delete otherPlayers[id];
+                }
+            });
+        }, (error) => { console.error(error); });
+
+        // Kendi pozisyonumuzu gönder (Saniyede 10 kez)
+        setInterval(async () => {
+            if (currentUserId && player.group) {
+                try {
+                    await setDoc(doc(playersRef, currentUserId), {
+                        x: player.group.position.x,
+                        y: player.group.position.y,
+                        z: player.group.position.z,
+                        rot: player.group.rotation.y,
+                        timestamp: Date.now()
+                    });
+                } catch(e) {}
+            }
+        }, 100);
+    }
+
+    // --- ŞEHİR VE ARAÇ ÜRETİMİ ---
+    function generateCity() {
+        const roadMat = new THREE.MeshPhongMaterial({ color: 0x555555 });
+        const buildMats = [
+            new THREE.MeshPhongMaterial({ color: 0x8B0000 }), // Kırmızı
+            new THREE.MeshPhongMaterial({ color: 0x00008B }), // Mavi
+            new THREE.MeshPhongMaterial({ color: 0x556B2F })  // Yeşil
+        ];
+
+        // Izgara şeklinde yollar ve binalar
+        for(let x = -3; x <= 3; x++) {
+            for(let z = -3; z <= 3; z++) {
+                let px = x * 30; let pz = z * 30;
+                
+                // Yollar
+                let road = new THREE.Mesh(new THREE.BoxGeometry(30, 0.1, 8), roadMat);
+                road.position.set(px, 0.05, pz + 11);
+                road.receiveShadow = true;
+                scene.add(road);
+                buildings.push(road); // Yollar da patlatılabilir
+
+                let road2 = new THREE.Mesh(new THREE.BoxGeometry(8, 0.1, 30), roadMat);
+                road2.position.set(px + 11, 0.05, pz);
+                road2.receiveShadow = true;
+                scene.add(road2);
+                buildings.push(road2);
+
+                // Binalar
+                if (Math.random() > 0.3) {
+                    let height = 5 + Math.random() * 15;
+                    let building = new THREE.Mesh(new THREE.BoxGeometry(10, height, 10), buildMats[Math.floor(Math.random()*3)]);
+                    building.position.set(px, height/2, pz);
+                    building.castShadow = true; building.receiveShadow = true;
+                    scene.add(building);
+                    buildings.push(building);
+                }
+            }
+        }
+
+        // Boş Arabalar Üret
+        for(let i=0; i<3; i++) {
+            spawnCar((Math.random()-0.5)*100, (Math.random()-0.5)*100, false);
+        }
+        // Bot Tarafından Sürülen Araba
+        spawnCar(15, 15, true);
+    }
+
+    function spawnCar(x, z, hasDriver) {
+        const carGroup = new THREE.Group();
+        
+        // Gövde
+        const body = new THREE.Mesh(new THREE.BoxGeometry(4, 1.5, 8), new THREE.MeshPhongMaterial({color: 0xffaa00}));
+        body.position.y = 1.2;
+        body.castShadow = true;
+        carGroup.add(body);
+
+        // Tekerlekler
+        const wheelGeo = new THREE.CylinderGeometry(0.8, 0.8, 0.5, 16);
+        wheelGeo.rotateZ(Math.PI / 2);
+        const wheelMat = new THREE.MeshPhongMaterial({color: 0x111111});
+        
+        const positions = [[-2.2, 0.8, 3], [2.2, 0.8, 3], [-2.2, 0.8, -3], [2.2, 0.8, -3]];
+        positions.forEach(pos => {
+            let wheel = new THREE.Mesh(wheelGeo, wheelMat);
+            wheel.position.set(...pos);
+            carGroup.add(wheel);
+        });
+
+        carGroup.position.set(x, 0, z);
+        scene.add(carGroup);
+
+        let driverBot = null;
+        if (hasDriver) {
+            let botRig = createCharacter(0xf44336, 0x333333, 0x111111);
+            botRig.group.position.set(0, 1.8, 0); // Arabanın içine
+            carGroup.add(botRig.group);
+            driverBot = botRig.group;
+        }
+
+        cars.push({ mesh: carGroup, speed: 0, steering: 0, driverBot: driverBot, autoDriveTimer: 0 });
+    }
+
+    // --- YÜZ DOKUSU ---
+    function createFaceTexture() {
+        const canvas = document.createElement('canvas');
+        canvas.width = 128; canvas.height = 128;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffd700'; ctx.fillRect(0, 0, 128, 128);
+        ctx.fillStyle = 'black'; ctx.fillRect(30, 40, 15, 15); ctx.fillRect(83, 40, 15, 15);
+        ctx.beginPath(); ctx.arc(64, 80, 25, 0, Math.PI, false); ctx.lineWidth = 5; ctx.stroke();
+        const tex = new THREE.CanvasTexture(canvas); tex.magFilter = THREE.NearestFilter;
+        return tex;
+    }
+
+    function createCharacter(bodyColor, headColor, legColor, isPlayer = false) {
+        const group = new THREE.Group();
+        const body = new THREE.Mesh(new THREE.BoxGeometry(1, 1.2, 0.5), new THREE.MeshPhongMaterial({ color: bodyColor }));
+        body.position.y = 1.1; group.add(body);
+
+        let headMaterials = new THREE.MeshPhongMaterial({ color: headColor });
+        if (isPlayer || headColor === 0xffd700) {
+            const faceMat = new THREE.MeshPhongMaterial({ map: createFaceTexture() });
+            headMaterials = [headMaterials, headMaterials, headMaterials, headMaterials, faceMat, headMaterials];
+        }
+        const head = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.6, 0.6), headMaterials);
+        head.position.y = 0.95; body.add(head);
+
+        const armMat = new THREE.MeshPhongMaterial({ color: headColor });
+        const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.4, 1.2, 0.4), armMat); leftArm.position.set(-0.75, 0, 0); body.add(leftArm);
+        const rightArm = new THREE.Mesh(new THREE.BoxGeometry(0.4, 1.2, 0.4), armMat); rightArm.position.set(0.75, 0, 0); body.add(rightArm);
+
+        const legMat = new THREE.MeshPhongMaterial({ color: legColor });
+        const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1, 0.45), legMat); leftLeg.position.set(-0.25, -1.1, 0); body.add(leftLeg);
+        const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1, 0.45), legMat); rightLeg.position.set(0.25, -1.1, 0); body.add(rightLeg);
+
+        let swordGrp = new THREE.Group();
+        const blade = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.2, 0.3), new THREE.MeshPhongMaterial({color: 0xcccccc})); blade.position.y = 0.6;
+        const handle = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.4, 0.15), new THREE.MeshPhongMaterial({color: 0x8b4513})); handle.position.y = -0.2;
+        swordGrp.add(blade); swordGrp.add(handle); swordGrp.position.set(0, -0.4, -0.2); swordGrp.rotation.x = Math.PI / 2;
+        rightArm.add(swordGrp);
+
+        // Roketatar Modeli (Başlangıçta gizli)
+        let rocketGrp = new THREE.Group();
+        const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 1.5, 8), new THREE.MeshPhongMaterial({color: 0x225522}));
+        tube.rotation.x = Math.PI/2; tube.position.set(0, 0, 0.5);
+        rocketGrp.add(tube); rightArm.add(rocketGrp); rocketGrp.visible = false;
+
+        group.traverse(n => { if(n.isMesh) n.castShadow = true; });
+        return { group, leftArm, rightArm, leftLeg, rightLeg, sword: swordGrp, rocket: rocketGrp };
+    }
+
+    // --- SİLAH DEĞİŞTİRME ---
+    function switchWeapon(slot) {
+        activeWeapon = slot;
+        document.getElementById('slot-1').className = slot === 1 ? 'inv-slot active' : 'inv-slot';
+        document.getElementById('slot-2').className = slot === 2 ? 'inv-slot active' : 'inv-slot';
+        
+        if (player) {
+            player.sword.visible = (slot === 1);
+            player.rocket.visible = (slot === 2);
+        }
+    }
+
+    // --- KONTROLLER ---
+    function setupEventListeners() {
+        document.getElementById('btn-spawn-neutral').onclick = () => window.spawnBot('neutral');
+        document.getElementById('btn-spawn-sage').onclick = () => window.spawnBot('sage');
+        document.getElementById('btn-spawn-enemy').onclick = () => window.spawnBot('enemy');
+        document.getElementById('btn-fullscreen').onclick = () => {
+            if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(()=>{});
+            else document.exitFullscreen();
+        };
+
+        window.addEventListener('keydown', (e) => {
+            if (document.activeElement.id !== 'chat-input') keys[e.code] = true;
+            if (e.code === 'Digit1') switchWeapon(1);
+            if (e.code === 'Digit2') switchWeapon(2);
+            
+            // Arabaya Binme/İnme (F Tuşu)
+            if (e.code === 'KeyF' && document.activeElement.id !== 'chat-input') {
+                if (inCar) {
+                    // Arabadan İn
+                    inCar = false;
+                    player.group.position.copy(currentCar.mesh.position);
+                    player.group.position.x += 4; // Kapının yanına in
+                    player.group.position.y = 0.5;
+                    player.group.visible = true;
+                    currentCar = null;
+                } else {
+                    // Arabaya Bin
+                    for (let car of cars) {
+                        if (player.group.position.distanceTo(car.mesh.position) < 5) {
+                            if (car.driverBot) {
+                                // Botu dışarı at
+                                car.mesh.remove(car.driverBot);
+                                car.driverBot.position.copy(car.mesh.position);
+                                car.driverBot.position.x -= 4;
+                                car.driverBot.position.y = 0.5;
+                                scene.add(car.driverBot);
+                                addChat("Sistem", "Arabayı çaldın!", "orange");
+                                car.driverBot = null;
+                            }
+                            inCar = true;
+                            currentCar = car;
+                            player.group.visible = false;
+                            break;
+                        }
+                    }
+                }
+            }
+        });
+        window.addEventListener('keyup', (e) => keys[e.code] = false);
+        window.addEventListener('mousemove', (e) => {
+            if (document.pointerLockElement === renderer.domElement) {
+                yaw -= e.movementX * mouseSensitivity;
+                pitch -= e.movementY * mouseSensitivity;
+                pitch = Math.max(-Math.PI / 3, Math.min(Math.PI / 4, pitch));
+            }
+        });
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        renderer.domElement.addEventListener('click', () => {
+            if (document.pointerLockElement !== renderer.domElement) {
+                renderer.domElement.requestPointerLock();
+            } else if (!inCar && !isAttacking) {
+                // SALDIRI (Kılıç veya Roket)
+                isAttacking = true;
+                
+                if (activeWeapon === 1) { // KILIÇ
+                    for (let i = bots.length - 1; i >= 0; i--) {
+                        let bot = bots[i];
+                        if (player.group.position.distanceTo(bot.mesh.position) < 3) {
+                            scene.remove(bot.mesh); bots.splice(i, 1);
+                            addChat("Sistem", "Kılıçla bir botu yok ettin.", "#ffaa00");
+                        }
+                    }
+                } else if (activeWeapon === 2) { // ROKET
+                    let proj = new THREE.Mesh(new THREE.SphereGeometry(0.3), new THREE.MeshPhongMaterial({color: 0xff3300}));
+                    proj.position.copy(player.group.position);
+                    proj.position.y += 1.5;
+                    // Kameranın baktığı yöne doğru fırlat
+                    let dir = new THREE.Vector3(Math.sin(yaw)*Math.cos(pitch), -Math.sin(pitch), Math.cos(yaw)*Math.cos(pitch));
+                    proj.userData.velocity = dir.normalize().multiplyScalar(1); // Mermi hızı
+                    scene.add(proj);
+                    projectiles.push(proj);
+                }
+            }
+        });
+
+        document.addEventListener('pointerlockchange', () => {
+            document.getElementById('lock-warning').style.display = 
+                (document.pointerLockElement === renderer.domElement) ? 'none' : 'block';
+        });
+    }
+
+    // --- SOHBET VE YAPAY ZEKA BAĞLANTISI ---
+    window.spawnBot = function(type) {
+        let botObj; let x = (Math.random() - 0.5) * 40; let z = (Math.random() - 0.5) * 40;
+        if (type === 'neutral') { botObj = createCharacter(0x4CAF50, 0xffd700, 0x333333); addChat("Sistem", "Nötr Bot eklendi.", "gray"); }
+        else if (type === 'sage') { botObj = createCharacter(0xeeeeee, 0xaaaaaa, 0xaaaaaa); addChat("Sistem", "Bilge Bot eklendi.", "gray"); }
+        else if (type === 'enemy') { botObj = createCharacter(0xf44336, 0xaa0000, 0x000000); addChat("Sistem", "Düşman eklendi!", "red"); }
+        
+        botObj.group.position.set(x, 0.5, z); scene.add(botObj.group);
+        bots.push({ type: type, mesh: botObj.group, rig: botObj, timer: 0, targetX: x, targetZ: z, name: type.charAt(0).toUpperCase() + type.slice(1) + " Bot" });
+    }
+
+    function addChat(sender, message, color = "white") {
+        const history = document.getElementById('chat-history');
+        const msgDiv = document.createElement('div');
+        msgDiv.innerHTML = `<span style="color:${color}; font-weight:bold;">[${sender}]:</span> ${message}`;
+        history.appendChild(msgDiv);
+        history.scrollTop = history.scrollHeight;
+    }
+
+    document.getElementById('chat-input').addEventListener('keypress', function(e) {
+        if (e.key === 'Enter' && this.value.trim() !== '') {
+            let msg = this.value.trim();
+            addChat("Sen", msg, "#00ff00");
+            this.value = '';
+            
+            // Yakındaki botları bul ve Gemini'a gönder
+            let talkedToBot = false;
+            for(let bot of bots) {
+                if((bot.type === 'neutral' || bot.type === 'sage') && player.group.position.distanceTo(bot.mesh.position) < 8) {
+                    askGemini(bot.name, bot.type, msg);
+                    talkedToBot = true;
+                    break;
+                }
+            }
+            if(!talkedToBot) addChat("Sistem", "Yakınında konuşacak akıllı bot yok. (Nötr veya Bilge ekle)", "gray");
+            renderer.domElement.requestPointerLock();
+        }
+    });
+
+    // --- SERVER SEÇME FONKSİYONU ---
+    window.joinServer = function(serverId) {
+        document.getElementById('server-menu').style.display = 'none';
+        addChat("Sistem", serverId + " odasına giriş yapıldı!", "yellow");
+        // Pointer lock (fareyi kilitleme) sadece kullanıcı tıkladığında çalışır
+        renderer.domElement.requestPointerLock();
+    };
+
+     // --- ANA DÖNGÜ ---
+    function animate() {
+        requestAnimationFrame(animate);
+
+        // --- ARABA KONTROLLERİ ---
+        if (inCar && currentCar) {
+            let c = currentCar;
+            if (keys['KeyW']) c.speed += 0.02;
+            if (keys['KeyS']) c.speed -= 0.02;
+            c.speed *= 0.95; // Sürtünme
+            
+            if (keys['KeyA']) c.steering = 0.05;
+            else if (keys['KeyD']) c.steering = -0.05;
+            else c.steering = 0;
+
+            c.mesh.rotation.y += c.steering * (c.speed > 0 ? 1 : -1) * (Math.abs(c.speed) * 2);
+            c.mesh.position.x += Math.sin(c.mesh.rotation.y) * c.speed;
+            c.mesh.position.z += Math.cos(c.mesh.rotation.y) * c.speed;
+
+            // Kamera arabanın arkasında
+            const camDist = 12;
+            camera.position.x = c.mesh.position.x - Math.sin(c.mesh.rotation.y) * camDist;
+            camera.position.z = c.mesh.position.z - Math.cos(c.mesh.rotation.y) * camDist;
+            camera.position.y = c.mesh.position.y + 5 + Math.sin(pitch) * camDist;
+            camera.lookAt(c.mesh.position);
+
+        } else {
+            // --- OYUNCU (YAYA) KONTROLLERİ ---
+            let isMoving = false;
+            // SHIFT İLE KOŞMA EKLENDİ
+            const speed = keys['ShiftLeft'] ? 0.35 : 0.15; 
+            let moveX = 0, moveZ = 0;
+
+            if (keys['KeyW']) moveZ -= 1;
+            if (keys['KeyS']) moveZ += 1;
+            if (keys['KeyA']) moveX -= 1;
+            if (keys['KeyD']) moveX += 1;
+
+            if (moveX !== 0 || moveZ !== 0) {
+                isMoving = true;
+                const targetAngle = Math.atan2(moveX, moveZ) + yaw;
+                player.group.position.x += Math.sin(targetAngle) * speed;
+                player.group.position.z += Math.cos(targetAngle) * speed;
+                
+                // TERS KOŞMA SORUNU ÇÖZÜLDÜ (Math.PI çıkarıldı, direkt hedefe döndürüldü)
+                let diff = targetAngle - player.group.rotation.y;
+                while (diff < -Math.PI) diff += Math.PI * 2;
+                while (diff > Math.PI) diff -= Math.PI * 2;
+                player.group.rotation.y += diff * 0.2; 
+            }
+
+            if (keys['Space'] && canJump && document.activeElement.id !== 'chat-input') {
+                velocity.y = 0.3; canJump = false;
+            }
+            
+            player.group.position.y += velocity.y;
+            // YERE GİRME SORUNU ÇÖZÜLDÜ (Taban y=0.5 yapıldı)
+            if (player.group.position.y > 0.5) {
+                velocity.y -= 0.015;
+            } else {
+                player.group.position.y = 0.5; velocity.y = 0; canJump = true;
+            }
+
+            // Animasyonlar
+            if (isMoving && !isAttacking) {
+                walkCycle += keys['ShiftLeft'] ? 0.4 : 0.2;
+                player.leftArm.rotation.x = Math.sin(walkCycle) * 0.5;
+                player.rightArm.rotation.x = -Math.sin(walkCycle) * 0.5;
+                player.leftLeg.rotation.x = -Math.cos(walkCycle) * 0.5;
+                player.rightLeg.rotation.x = Math.cos(walkCycle) * 0.5;
+            } else if (!isAttacking) {
+                player.leftArm.rotation.x *= 0.8; player.rightArm.rotation.x *= 0.8;
+                player.leftLeg.rotation.x *= 0.8; player.rightLeg.rotation.x *= 0.8;
+            }
+
+            // Kamera Takibi
+            const camDist = 8;
+            camera.position.x = player.group.position.x + Math.sin(yaw) * camDist * Math.cos(pitch);
+            camera.position.z = player.group.position.z + Math.cos(yaw) * camDist * Math.cos(pitch);
+            camera.position.y = player.group.position.y + 4 + Math.sin(pitch) * camDist;
+            camera.lookAt(player.group.position.x, player.group.position.y + 1, player.group.position.z);
+        }
+
+        // Saldırı Animasyonu
+        if (isAttacking) {
+            attackTimer += 0.3;
+            if (activeWeapon === 1) { // Kılıç sallama
+                player.rightArm.rotation.x = -Math.PI / 1.5 - Math.sin(attackTimer) * 0.5;
+            } else { // Roket tepmesi
+                player.rightArm.rotation.x = -Math.PI / 2 + Math.sin(attackTimer) * 0.2;
+            }
+            if (attackTimer > Math.PI) { isAttacking = false; attackTimer = 0; }
+        }
+
+        // --- ROKET (MERMİ) FİZİĞİ VE YIKIM ---
+        for (let i = projectiles.length - 1; i >= 0; i--) {
+            let p = projectiles[i];
+            p.position.add(p.userData.velocity);
+            
+            let hit = false;
+            // Binalara ve yollara çarpma kontrolü
+            for (let j = buildings.length - 1; j >= 0; j--) {
+                let b = buildings[j];
+                if (p.position.distanceTo(b.position) < 5) {
+                    scene.remove(b); // Binayı yok et
+                    buildings.splice(j, 1);
+                    hit = true;
+                }
+            }
+            // Botlara çarpma kontrolü
+            for (let j = bots.length - 1; j >= 0; j--) {
+                let b = bots[j];
+                if (p.position.distanceTo(b.mesh.position) < 3) {
+                    scene.remove(b.mesh); bots.splice(j, 1); hit = true;
+                    addChat("Sistem", "Roketle bir botu havaya uçurdun!", "orange");
+                }
+            }
+
+            if (hit || p.position.y < 0 || p.position.distanceTo(player.group.position) > 150) {
+                scene.remove(p); projectiles.splice(i, 1);
+            }
+        }
+
+        // --- BOT YAPAY ZEKASI (HAREKET) ---
+        bots.forEach((bot) => {
+            bot.timer += 0.01;
+            let pDist = player.group.position.distanceTo(bot.mesh.position);
+
+            if (bot.type === 'neutral' && Math.random() < 0.005) {
+                bot.targetX = bot.mesh.position.x + (Math.random() - 0.5) * 15;
+                bot.targetZ = bot.mesh.position.z + (Math.random() - 0.5) * 15;
+            } else if (bot.type === 'enemy' && pDist < 20) {
+                bot.targetX = player.group.position.x; bot.targetZ = player.group.position.z;
+                if (pDist < 1.5 && Math.random() < 0.05) addChat("Sistem", "Düşman sana vuruyor!", "red");
+            }
+
+            let dx = bot.targetX - bot.mesh.position.x; let dz = bot.targetZ - bot.mesh.position.z;
+            let dist = Math.sqrt(dx*dx + dz*dz);
+            if (dist > 0.5) {
+                let moveAng = Math.atan2(dx, dz);
+                bot.mesh.position.x += Math.sin(moveAng) * 0.06; bot.mesh.position.z += Math.cos(moveAng) * 0.06;
+                let bDiff = moveAng - bot.mesh.rotation.y;
+                while (bDiff < -Math.PI) bDiff += Math.PI * 2; while (bDiff > Math.PI) bDiff -= Math.PI * 2;
+                bot.mesh.rotation.y += bDiff * 0.1;
+                bot.rig.leftArm.rotation.x = Math.sin(bot.timer * 15) * 0.5; bot.rig.rightArm.rotation.x = -Math.sin(bot.timer * 15) * 0.5;
+                bot.rig.leftLeg.rotation.x = -Math.cos(bot.timer * 15) * 0.5; bot.rig.rightLeg.rotation.x = Math.cos(bot.timer * 15) * 0.5;
+            } else {
+                bot.rig.leftArm.rotation.x *= 0.8; bot.rig.rightArm.rotation.x *= 0.8;
+                bot.rig.leftLeg.rotation.x *= 0.8; bot.rig.rightLeg.rotation.x *= 0.8;
+            }
+        });
+
+        // Otonom Arabalar (Botların sürdüğü)
+        cars.forEach(car => {
+            if (car.driverBot) {
+                car.autoDriveTimer += 0.01;
+                car.speed = 0.2;
+                car.mesh.rotation.y += Math.sin(car.autoDriveTimer * 0.5) * 0.01; // Rastgele direksiyon
+                car.mesh.position.x += Math.sin(car.mesh.rotation.y) * car.speed;
+                car.mesh.position.z += Math.cos(car.mesh.rotation.y) * car.speed;
+            }
+        });
+
+        // Diğer oyuncuları pürüzsüz hareket ettir
+        Object.values(otherPlayers).forEach(op => {
+            op.rig.group.position.lerp(op.targetPos, 0.2);
+            let diff = op.targetRot - op.rig.group.rotation.y;
+            while (diff < -Math.PI) diff += Math.PI * 2; while (diff > Math.PI) diff -= Math.PI * 2;
+            op.rig.group.rotation.y += diff * 0.2;
+        });
+
+        renderer.render(scene, camera);
+    }
+</script>
+
+</body>
+</html>
